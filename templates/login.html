@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduPrest - Inicio de Sesión</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
+</head>
+<body class="d-flex align-items-center justify-content-center p-3">
+    <div class="card login-card shadow-sm p-4 p-sm-5 bg-white">
+        <div class="text-center mb-4">
+            <h1 class="fw-bold mb-1" style="color: var(--eduprest-navy);">EduPrest</h1>
+            <p class="text-secondary mb-0">Inicio de Sesión</p>
+        </div>
+
+        {% if error %}
+        <div class="alert alert-danger py-2 small" role="alert">
+            <i class="bi bi-exclamation-circle-fill me-1"></i> {{ error }}
+        </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('login') }}" novalidate>
+            <div class="mb-3">
+                <label for="credencial" class="visually-hidden">Matrícula o correo institucional</label>
+                <input type="text"
+                       class="form-control"
+                       id="credencial"
+                       name="credencial"
+                       placeholder="Matrícula o correo institucional"
+                       value="{{ credencial or '' }}"
+                       required
+                       autofocus>
+            </div>
+
+            <div class="mb-4">
+                <label for="password" class="visually-hidden">Contraseña</label>
+                <div class="input-group">
+                    <input type="password"
+                           class="form-control"
+                           id="password"
+                           name="password"
+                           placeholder="Contraseña"
+                           required>
+                    <button class="btn btn-outline-secondary" type="button" id="togglePassword"
+                            aria-label="Mostrar u ocultar contraseña">
+                        <i class="bi bi-eye" id="toggleIcon"></i>
+                    </button>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-eduprest w-100 py-2 fw-medium">
+                Iniciar sesión
+            </button>
+        </form>
+    </div>
+
+    <script>
+        const toggleBtn = document.getElementById('togglePassword');
+        const passwordInput = document.getElementById('password');
+        const toggleIcon = document.getElementById('toggleIcon');
+
+        toggleBtn.addEventListener('click', () => {
+            const isPassword = passwordInput.type === 'password';
+            passwordInput.type = isPassword ? 'text' : 'password';
+            toggleIcon.className = isPassword ? 'bi bi-eye-slash' : 'bi bi-eye';
+        });
+    </script>
+</body>
+</html>
