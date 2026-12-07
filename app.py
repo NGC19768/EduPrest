@@ -1,5 +1,5 @@
 ﻿from functools import wraps
-from datetime import datetime
+from datetime import datetime, timedelta
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 import mysql.connector
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -110,7 +110,7 @@ def login():
                 return redirect(url_for('admin_prestamos'))
             return redirect(url_for('catalogo'))
         else:
-            flash('Credenciales incorrectas o usuario no registrado.')
+            flash('Credenciales incorrectas o usuario no registrado.', 'danger')
 
     return render_template('login.html')
 
@@ -153,13 +153,26 @@ def mis_prestamos():
     cursor = conn.cursor(dictionary=True)
     cursor.execute("""
         SELECT p.idPrestamo, p.folio, p.fechaHoraSalida, p.fechaHoraLimite, p.estado,
-               r.codigoInventario, r.nombre AS recurso, r.marca, r.modelo
+               r.codigoInventario, r.nombre AS recurso_nombre, r.marca, r.modelo
         FROM Prestamo p
         INNER JOIN Recurso r ON p.idRecurso = r.idRecurso
         WHERE p.idUsuario = %s AND p.estado IN ('activo', 'vencido')
         ORDER BY p.fechaHoraSalida DESC
     """, (session['usuario_id'],))
-    prestamos = cursor.fetchall()
+    filas = cursor.fetchall()
+    prestamos = []
+    for row in filas:
+        prestamos.append({
+            'idPrestamo': row['idPrestamo'],
+            'folio': row['folio'],
+            'fechaHoraSalida': row['fechaHoraSalida'],
+            'fechaHoraLimite': row['fechaHoraLimite'],
+            'estado': row['estado'],
+            'codigoInventario': row['codigoInventario'],
+            'recurso': row['recurso_nombre'],
+            'marca': row['marca'],
+            'modelo': row['modelo']
+        })
     cursor.close()
     conn.close()
     return render_template('mis_prestamos.html', prestamos=prestamos)
@@ -191,15 +204,61 @@ def admin_prestamos():
 
     cursor.execute("""
         SELECT p.idPrestamo, p.folio, p.fechaHoraSalida, p.fechaHoraLimite, p.estado,
-               u.nombreCompleto AS solicitante, u.matricula,
-               r.codigoInventario, r.nombre AS recurso, r.marca, r.modelo
+               u.nombreCompleto, u.matricula,
+               r.codigoInventario, r.nombre AS nombre_recurso, r.marca, r.modelo
         FROM Prestamo p
         INNER JOIN Usuario u ON p.idUsuario = u.idUsuario
         INNER JOIN Recurso r ON p.idRecurso = r.idRecurso
         WHERE p.estado IN ('activo', 'vencido')
         ORDER BY p.fechaHoraLimite ASC
     """)
-    prestamos = cursor.fetchall()
+    filas = cursor.fetchall()
+    prestamos = []
+    for row in filas:
+        prestamos.append({
+            'idPrestamo': row['idPrestamo'],
+            'folio': row['folio'],
+            'fechaHoraSalida': row['fechaHoraSalida'],
+            'fechaHoraLimite': row['fechaHoraLimite'],
+            'estado': row['estado'],
+            'solicitante': {
+                'nombreCompleto': row['nombreCompleto'],
+                'matricula': row['matricula']
+            },
+            'recurso': {
+                'codigoInventario': row['codigoInventario'],
+                'nombre': row['nombre_recurso'],
+                'marca': row['marca'],
+                'modelo': row['modelo']
+            }
+        })
+
+    cursor.execute("""
+        SELECT i.idIncidencia, i.tipo, i.descripcion, i.fechaRegistro, i.estadoSancion,
+               p.folio AS folio_prestamo,
+               u.nombreCompleto, u.matricula, u.estado AS estado_usuario
+        FROM IncidenciaSancion i
+        INNER JOIN Prestamo p ON i.idPrestamo = p.idPrestamo
+        INNER JOIN Usuario u ON i.idUsuario = u.idUsuario
+        WHERE i.estadoSancion = 'pendiente'
+        ORDER BY i.fechaRegistro DESC
+    """)
+    filas_inc = cursor.fetchall()
+    incidencias_pendientes = []
+    for row in filas_inc:
+        incidencias_pendientes.append({
+            'idIncidencia': row['idIncidencia'],
+            'folio_prestamo': row['folio_prestamo'],
+            'tipo': row['tipo'],
+            'descripcion': row['descripcion'],
+            'fechaRegistro': row['fechaRegistro'],
+            'estadoSancion': row['estadoSancion'],
+            'solicitante': {
+                'nombreCompleto': row['nombreCompleto'],
+                'matricula': row['matricula'],
+                'estado': row['estado_usuario']
+            }
+        })
 
     cursor.execute("SELECT COUNT(*) AS total FROM Prestamo WHERE estado = 'activo'")
     activos = cursor.fetchone()['total']
@@ -208,9 +267,11 @@ def admin_prestamos():
     cursor.execute("SELECT COUNT(*) AS total FROM Recurso WHERE estado = 'disponible'")
     disponibles = cursor.fetchone()['total']
 
+    kpis = {'activos': activos, 'vencidos': vencidos, 'disponibles': disponibles}
+
     cursor.close()
     conn.close()
-    return render_template('admin_prestamos.html', prestamos=prestamos, activos=activos, vencidos=vencidos, disponibles=disponibles)
+    return render_template('admin_prestamos.html', prestamos=prestamos, kpis=kpis, incidencias_pendientes=incidencias_pendientes)
 
 @app.route('/admin/prestamos/nuevo', methods=['GET', 'POST'])
 @admin_required
@@ -219,34 +280,40 @@ def admin_nuevo_prestamo():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     solicitante = None
-    prestamos_activos = 0
-    credencial_buscada = request.args.get('credencial', '').strip() or request.form.get('credencial', '').strip()
+    activos_count = 0
+    motivo_bloqueo = None
+    credencial = (request.args.get('credencial') or request.form.get('credencial') or '').strip()
+    fecha_limite_sugerida = (datetime.now() + timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M')
 
-    if credencial_buscada:
+    if credencial:
         cursor.execute("""
             SELECT * FROM Usuario
             WHERE rol = 'solicitante' AND (matricula = %s OR correoInstitucional = %s)
-        """, (credencial_buscada, credencial_buscada))
+        """, (credencial, credencial))
         solicitante = cursor.fetchone()
         if solicitante:
             cursor.execute("""
                 SELECT COUNT(*) AS total FROM Prestamo
                 WHERE idUsuario = %s AND estado IN ('activo', 'vencido')
             """, (solicitante['idUsuario'],))
-            prestamos_activos = cursor.fetchone()['total']
+            activos_count = cursor.fetchone()['total']
+            if solicitante['estado'] != 'activo':
+                motivo_bloqueo = 'La cuenta del solicitante se encuentra suspendida por adeudo o incidencia pendiente.'
+            elif activos_count >= 2:
+                motivo_bloqueo = 'El solicitante ya alcanzó el límite máximo de 2 préstamos simultáneos (2/2).'
         else:
-            flash('No se encontró ningún solicitante con esa matrícula o correo.')
+            flash('No se encontró ningún solicitante con esa matrícula o correo.', 'warning')
 
-    if request.method == 'POST' and request.form.get('accion') == 'confirmar':
-        id_usuario = request.form.get('idUsuario')
-        id_recurso = request.form.get('idRecurso')
-        fecha_limite_str = request.form.get('fechaHoraLimite')
+    if request.method == 'POST' and (request.form.get('id_solicitante') or request.form.get('idUsuario')):
+        id_usuario = request.form.get('id_solicitante') or request.form.get('idUsuario')
+        id_recurso = request.form.get('id_recurso') or request.form.get('idRecurso')
+        fecha_limite_str = request.form.get('fecha_limite') or request.form.get('fechaHoraLimite')
 
         try:
             fecha_limite = datetime.fromisoformat(fecha_limite_str)
             if fecha_limite <= datetime.now():
-                flash('La fecha y hora límite debe ser posterior a la hora actual.')
-                return redirect(url_for('admin_nuevo_prestamo', credencial=credencial_buscada))
+                flash('La fecha y hora límite debe ser posterior a la hora actual.', 'danger')
+                return redirect(url_for('admin_nuevo_prestamo', credencial=credencial))
 
             conn.start_transaction()
             cursor.execute("SELECT * FROM Usuario WHERE idUsuario = %s FOR UPDATE", (id_usuario,))
@@ -258,13 +325,13 @@ def admin_nuevo_prestamo():
 
             if not usr or usr['estado'] != 'activo' or activos_usr >= 2:
                 conn.rollback()
-                flash('El solicitante está suspendido o alcanzó el límite de 2 préstamos activos (2/2).')
-                return redirect(url_for('admin_nuevo_prestamo', credencial=credencial_buscada))
+                flash('El solicitante está suspendido o alcanzó el límite de 2 préstamos activos (2/2).', 'danger')
+                return redirect(url_for('admin_nuevo_prestamo', credencial=credencial))
 
             if not rec or rec['estado'] != 'disponible':
                 conn.rollback()
-                flash('El recurso seleccionado no se encuentra disponible.')
-                return redirect(url_for('admin_nuevo_prestamo', credencial=credencial_buscada))
+                flash('El recurso seleccionado no se encuentra disponible.', 'danger')
+                return redirect(url_for('admin_nuevo_prestamo', credencial=credencial))
 
             cursor.execute("SELECT COALESCE(MAX(idPrestamo), 1000) + 1 AS sig FROM Prestamo")
             folio = f"P-{cursor.fetchone()['sig']}"
@@ -276,18 +343,26 @@ def admin_nuevo_prestamo():
 
             cursor.execute("UPDATE Recurso SET estado = 'prestado' WHERE idRecurso = %s", (id_recurso,))
             conn.commit()
-            flash(f'Préstamo registrado exitosamente con folio {folio}.')
+            flash(f'Préstamo registrado exitosamente con folio {folio}.', 'success')
             return redirect(url_for('admin_prestamos'))
         except Exception as e:
             conn.rollback()
-            flash(f'Error al registrar el préstamo: {e}')
+            flash(f'Error al registrar el préstamo: {e}', 'danger')
 
     cursor.execute("SELECT * FROM Recurso WHERE estado = 'disponible' ORDER BY codigoInventario ASC")
     recursos_disponibles = cursor.fetchall()
     cursor.close()
     conn.close()
 
-    return render_template('admin_nuevo_prestamo.html', solicitante=solicitante, prestamos_activos=prestamos_activos, credencial_buscada=credencial_buscada, recursos_disponibles=recursos_disponibles)
+    return render_template(
+        'admin_nuevo_prestamo.html',
+        solicitante=solicitante,
+        activos_count=activos_count,
+        motivo_bloqueo=motivo_bloqueo,
+        credencial=credencial,
+        fecha_limite_sugerida=fecha_limite_sugerida,
+        recursos_disponibles=recursos_disponibles
+    )
 
 @app.route('/admin/prestamos/devolver/<int:id_prestamo>', methods=['GET', 'POST'])
 @admin_required
@@ -296,26 +371,41 @@ def admin_devolucion(id_prestamo):
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT p.*, u.nombreCompleto AS solicitante, u.matricula, r.codigoInventario, r.nombre AS recurso
+        SELECT p.*,
+               u.nombreCompleto, u.matricula,
+               r.codigoInventario, r.nombre AS nombre_recurso, r.marca, r.modelo
         FROM Prestamo p
         INNER JOIN Usuario u ON p.idUsuario = u.idUsuario
         INNER JOIN Recurso r ON p.idRecurso = r.idRecurso
         WHERE p.idPrestamo = %s
     """, (id_prestamo,))
-    prestamo = cursor.fetchone()
+    row = cursor.fetchone()
 
-    if not prestamo:
+    if not row:
         cursor.close()
         conn.close()
         abort(404)
 
+    solicitante = {'nombreCompleto': row['nombreCompleto'], 'matricula': row['matricula']}
+    recurso = {
+        'codigoInventario': row['codigoInventario'],
+        'nombre': row['nombre_recurso'],
+        'marca': row['marca'],
+        'modelo': row['modelo']
+    }
+
+    error = None
+    observaciones = ''
+
     if request.method == 'POST':
         dictamen = request.form.get('dictamen')
-        observaciones = request.form.get('observacionesRecepcion', '').strip()
+        observaciones = (request.form.get('observaciones') or request.form.get('observacionesRecepcion') or '').strip()
 
-        if dictamen in ('daño físico', 'extravío') and not observaciones:
-            flash('Las observaciones de recepción son obligatorias en caso de daño físico o extravío.')
-            return render_template('admin_devolucion.html', prestamo=prestamo)
+        if dictamen in ('dano_fisico', 'daño físico', 'extravio', 'extravío') and not observaciones:
+            error = 'Las observaciones de recepción son obligatorias en caso de daño físico o extravío.'
+            cursor.close()
+            conn.close()
+            return render_template('admin_devolucion.html', prestamo=row, solicitante=solicitante, recurso=recurso, error=error, observaciones=observaciones)
 
         try:
             conn.start_transaction()
@@ -325,52 +415,52 @@ def admin_devolucion(id_prestamo):
                     UPDATE Prestamo SET estado = 'devuelto', fechaHoraDevolucion = NOW(), observacionesRecepcion = %s
                     WHERE idPrestamo = %s
                 """, (observaciones or 'Sin novedades', id_prestamo))
-                cursor.execute("UPDATE Recurso SET estado = 'disponible' WHERE idRecurso = %s", (prestamo['idRecurso'],))
-            elif dictamen == 'daño físico':
+                cursor.execute("UPDATE Recurso SET estado = 'disponible' WHERE idRecurso = %s", (row['idRecurso'],))
+            elif dictamen in ('dano_fisico', 'daño físico'):
                 cursor.execute("""
                     UPDATE Prestamo SET estado = 'devuelto', fechaHoraDevolucion = NOW(), observacionesRecepcion = %s
                     WHERE idPrestamo = %s
                 """, (observaciones, id_prestamo))
-                cursor.execute("UPDATE Recurso SET estado = 'en mantenimiento' WHERE idRecurso = %s", (prestamo['idRecurso'],))
+                cursor.execute("UPDATE Recurso SET estado = 'en mantenimiento' WHERE idRecurso = %s", (row['idRecurso'],))
                 cursor.execute("""
                     INSERT INTO IncidenciaSancion (idPrestamo, idUsuario, tipo, descripcion, estadoSancion)
                     VALUES (%s, %s, 'daño físico', %s, 'pendiente')
-                """, (id_prestamo, prestamo['idUsuario'], observaciones))
-                cursor.execute("UPDATE Usuario SET estado = 'suspendido' WHERE idUsuario = %s", (prestamo['idUsuario'],))
-            elif dictamen == 'extravío':
+                """, (id_prestamo, row['idUsuario'], observaciones))
+                cursor.execute("UPDATE Usuario SET estado = 'suspendido' WHERE idUsuario = %s", (row['idUsuario'],))
+            elif dictamen in ('extravio', 'extravío'):
                 cursor.execute("""
                     UPDATE Prestamo SET estado = 'cerrado por extravío', fechaHoraDevolucion = NOW(), observacionesRecepcion = %s
                     WHERE idPrestamo = %s
                 """, (observaciones, id_prestamo))
-                cursor.execute("UPDATE Recurso SET estado = 'extraviado' WHERE idRecurso = %s", (prestamo['idRecurso'],))
+                cursor.execute("UPDATE Recurso SET estado = 'extraviado' WHERE idRecurso = %s", (row['idRecurso'],))
                 cursor.execute("""
                     INSERT INTO IncidenciaSancion (idPrestamo, idUsuario, tipo, descripcion, estadoSancion)
                     VALUES (%s, %s, 'extravío', %s, 'pendiente')
-                """, (id_prestamo, prestamo['idUsuario'], observaciones))
-                cursor.execute("UPDATE Usuario SET estado = 'suspendido' WHERE idUsuario = %s", (prestamo['idUsuario'],))
+                """, (id_prestamo, row['idUsuario'], observaciones))
+                cursor.execute("UPDATE Usuario SET estado = 'suspendido' WHERE idUsuario = %s", (row['idUsuario'],))
 
-            cursor.execute("SELECT COUNT(*) AS v FROM Prestamo WHERE idUsuario = %s AND estado = 'vencido'", (prestamo['idUsuario'],))
+            cursor.execute("SELECT COUNT(*) AS v FROM Prestamo WHERE idUsuario = %s AND estado = 'vencido'", (row['idUsuario'],))
             otros_vencidos = cursor.fetchone()['v']
-            cursor.execute("SELECT COUNT(*) AS s FROM IncidenciaSancion WHERE idUsuario = %s AND estadoSancion = 'pendiente'", (prestamo['idUsuario'],))
+            cursor.execute("SELECT COUNT(*) AS s FROM IncidenciaSancion WHERE idUsuario = %s AND estadoSancion = 'pendiente'", (row['idUsuario'],))
             sanciones_pendientes = cursor.fetchone()['s']
 
             if otros_vencidos == 0 and sanciones_pendientes == 0:
-                cursor.execute("UPDATE Usuario SET estado = 'activo' WHERE idUsuario = %s", (prestamo['idUsuario'],))
+                cursor.execute("UPDATE Usuario SET estado = 'activo' WHERE idUsuario = %s", (row['idUsuario'],))
 
             conn.commit()
-            flash('Devolución registrada. Estado de recurso y cuenta actualizados.')
+            flash('Devolución registrada. Estado de recurso y cuenta actualizados.', 'success')
             return redirect(url_for('admin_prestamos'))
         except Exception as e:
             conn.rollback()
-            flash(f'Error al procesar devolución: {e}')
+            error = f'Error al procesar devolución: {e}'
 
     cursor.close()
     conn.close()
-    return render_template('admin_devolucion.html', prestamo=prestamo)
+    return render_template('admin_devolucion.html', prestamo=row, solicitante=solicitante, recurso=recurso, error=error, observaciones=observaciones)
 
 @app.route('/admin/incidencias/resolver/<int:id_incidencia>', methods=['POST'])
 @admin_required
-def resolver_incidencia(id_incidencia):
+def admin_resolver_incidencia(id_incidencia):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
@@ -386,64 +476,20 @@ def resolver_incidencia(id_incidencia):
             if vencidos == 0 and pendientes == 0:
                 cursor.execute("UPDATE Usuario SET estado = 'activo' WHERE idUsuario = %s", (inc['idUsuario'],))
         conn.commit()
-        flash('Incidencia marcada como resuelta.')
+        flash('Incidencia marcada como resuelta y cuenta reactivada si no tiene adeudos.', 'success')
     except Exception as e:
         conn.rollback()
-        flash(f'Error: {e}')
+        flash(f'Error: {e}', 'danger')
     finally:
         cursor.close()
         conn.close()
-    return redirect(url_for('admin_reportes'))
+    return redirect(request.referrer or url_for('admin_prestamos'))
 
-@app.route('/admin/catalogo', methods=['GET', 'POST'])
+@app.route('/admin/catalogo', methods=['GET'])
 @admin_required
 def admin_catalogo():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-
-    if request.method == 'POST':
-        accion = request.form.get('accion', 'crear')
-        codigo = request.form.get('codigoInventario', '').strip().upper()
-        nombre = request.form.get('nombre', '').strip()
-        categoria = request.form.get('categoria', '').strip()
-        marca = request.form.get('marca', '').strip()
-        modelo = request.form.get('modelo', '').strip()
-        descripcion = request.form.get('descripcion', '').strip()
-        estado = request.form.get('estado', 'disponible').strip()
-
-        if categoria not in CATEGORIAS_VALIDAS or estado not in ESTADOS_RECURSO:
-            flash('Categoría o estado no válido.')
-            return redirect(url_for('admin_catalogo'))
-
-        if accion == 'crear':
-            cursor.execute("SELECT idRecurso FROM Recurso WHERE codigoInventario = %s", (codigo,))
-            if cursor.fetchone():
-                flash('El código interno de inventario ya existe.')
-                return redirect(url_for('admin_catalogo'))
-
-            cursor.execute("""
-                INSERT INTO Recurso (codigoInventario, nombre, categoria, marca, modelo, descripcion, estado)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """, (codigo, nombre, categoria, marca, modelo, descripcion, estado))
-            conn.commit()
-            flash('Recurso agregado correctamente al catálogo.')
-        elif accion == 'editar':
-            id_recurso = request.form.get('idRecurso')
-            cursor.execute("SELECT idRecurso FROM Recurso WHERE codigoInventario = %s AND idRecurso != %s", (codigo, id_recurso))
-            if cursor.fetchone():
-                flash('El código interno de inventario ya existe en otro recurso.')
-                return redirect(url_for('admin_catalogo'))
-
-            cursor.execute("""
-                UPDATE Recurso
-                SET codigoInventario = %s, nombre = %s, categoria = %s, marca = %s, modelo = %s, descripcion = %s, estado = %s
-                WHERE idRecurso = %s
-            """, (codigo, nombre, categoria, marca, modelo, descripcion, estado, id_recurso))
-            conn.commit()
-            flash('Recurso actualizado correctamente.')
-
-        return redirect(url_for('admin_catalogo'))
-
     busqueda = request.args.get('q', '').strip()
     query = "SELECT * FROM Recurso WHERE 1=1"
     params = []
@@ -457,7 +503,87 @@ def admin_catalogo():
     recursos = cursor.fetchall()
     cursor.close()
     conn.close()
-    return render_template('admin_catalogo.html', recursos=recursos, busqueda=busqueda)
+    return render_template(
+        'admin_catalogo.html',
+        recursos=recursos,
+        busqueda=busqueda,
+        categorias=CATEGORIAS_VALIDAS,
+        estados_validos=ESTADOS_RECURSO
+    )
+
+@app.route('/admin/catalogo/guardar', methods=['POST'])
+@admin_required
+def admin_guardar_recurso():
+    id_recurso = request.form.get('id_recurso', '').strip()
+    codigo = request.form.get('codigoInventario', '').strip().upper()
+    categoria = request.form.get('categoria', '').strip()
+    marca = request.form.get('marca', '').strip()
+    modelo = request.form.get('modelo', '').strip()
+    nombre = (request.form.get('nombre') or f"{categoria.capitalize()} {marca}").strip()
+    descripcion = request.form.get('descripcion', '').strip()
+    estado = request.form.get('estado', 'disponible').strip()
+
+    if categoria not in CATEGORIAS_VALIDAS or estado not in ESTADOS_RECURSO:
+        flash('Categoría o estado no válido.', 'danger')
+        return redirect(url_for('admin_catalogo'))
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        if not id_recurso:
+            cursor.execute("SELECT idRecurso FROM Recurso WHERE codigoInventario = %s", (codigo,))
+            if cursor.fetchone():
+                flash('El código interno de inventario ya existe.', 'danger')
+                return redirect(url_for('admin_catalogo'))
+
+            cursor.execute("""
+                INSERT INTO Recurso (codigoInventario, nombre, categoria, marca, modelo, descripcion, estado)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """, (codigo, nombre, categoria, marca, modelo, descripcion, estado))
+            conn.commit()
+            flash('Recurso agregado correctamente al catálogo.', 'success')
+        else:
+            cursor.execute("SELECT idRecurso FROM Recurso WHERE codigoInventario = %s AND idRecurso != %s", (codigo, id_recurso))
+            if cursor.fetchone():
+                flash('El código interno de inventario ya existe en otro recurso.', 'danger')
+                return redirect(url_for('admin_catalogo'))
+
+            cursor.execute("""
+                UPDATE Recurso
+                SET codigoInventario = %s, nombre = %s, categoria = %s, marca = %s, modelo = %s, descripcion = %s, estado = %s
+                WHERE idRecurso = %s
+            """, (codigo, nombre, categoria, marca, modelo, descripcion, estado, id_recurso))
+            conn.commit()
+            flash('Recurso actualizado correctamente.', 'success')
+    except Exception as e:
+        conn.rollback()
+        flash(f'Error al guardar recurso: {e}', 'danger')
+    finally:
+        cursor.close()
+        conn.close()
+    return redirect(url_for('admin_catalogo'))
+
+@app.route('/admin/catalogo/estado/<int:id_recurso>', methods=['POST'])
+@admin_required
+def admin_cambiar_estado_recurso(id_recurso):
+    nuevo_estado = request.form.get('estado', '').strip()
+    if nuevo_estado not in ESTADOS_RECURSO:
+        flash('Estado no válido.', 'danger')
+        return redirect(url_for('admin_catalogo'))
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("UPDATE Recurso SET estado = %s WHERE idRecurso = %s", (nuevo_estado, id_recurso))
+        conn.commit()
+        flash('Estado del recurso actualizado.', 'success')
+    except Exception as e:
+        conn.rollback()
+        flash(f'Error al cambiar estado: {e}', 'danger')
+    finally:
+        cursor.close()
+        conn.close()
+    return redirect(url_for('admin_catalogo'))
 
 @app.route('/admin/reportes')
 @admin_required
@@ -465,18 +591,28 @@ def admin_reportes():
     verificar_vencimientos()
     fecha_inicio = request.args.get('fecha_inicio', '').strip()
     fecha_fin = request.args.get('fecha_fin', '').strip()
-    tipo_reporte = request.args.get('tipo_reporte', 'uso').strip()
+    tipo = (request.args.get('tipo') or request.args.get('tipo_reporte') or 'prestamos').strip()
+
+    totales_vacios = {'total': 0, 'devueltos': 0, 'otros': 0, 'pendientes': 0, 'resueltas': 0}
 
     if fecha_inicio and fecha_fin and fecha_inicio > fecha_fin:
-        flash('La fecha inicial no puede ser mayor que la fecha final.')
-        return render_template('admin_reportes.html', prestamos=[], incidencias=[], fecha_inicio=fecha_inicio, fecha_fin=fecha_fin, tipo_reporte=tipo_reporte)
+        return render_template(
+            'admin_reportes.html',
+            resultados=[],
+            totales=totales_vacios,
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_fin,
+            tipo=tipo,
+            error='La fecha inicial no puede ser mayor que la fecha final.'
+        )
 
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
     q_prestamos = """
-        SELECT p.folio, u.nombreCompleto AS solicitante, u.matricula, r.codigoInventario, r.nombre AS recurso,
-               p.fechaHoraSalida, p.fechaHoraLimite, p.fechaHoraDevolucion, p.estado
+        SELECT p.folio, p.fechaHoraSalida, p.fechaHoraLimite, p.fechaHoraDevolucion, p.estado,
+               u.nombreCompleto, u.matricula,
+               r.codigoInventario, r.marca, r.modelo
         FROM Prestamo p
         INNER JOIN Usuario u ON p.idUsuario = u.idUsuario
         INNER JOIN Recurso r ON p.idRecurso = r.idRecurso
@@ -491,10 +627,12 @@ def admin_reportes():
         params_p.append(fecha_fin)
     q_prestamos += " ORDER BY p.fechaHoraSalida DESC"
     cursor.execute(q_prestamos, tuple(params_p))
-    prestamos = cursor.fetchall()
+    filas_p = cursor.fetchall()
 
     q_incidencias = """
-        SELECT i.idIncidencia, p.folio, u.nombreCompleto AS solicitante, i.tipo, i.descripcion, i.fechaRegistro, i.estadoSancion
+        SELECT i.idIncidencia, i.tipo, i.descripcion, i.fechaRegistro, i.estadoSancion,
+               p.folio AS folio_prestamo,
+               u.nombreCompleto, u.matricula
         FROM IncidenciaSancion i
         INNER JOIN Usuario u ON i.idUsuario = u.idUsuario
         INNER JOIN Prestamo p ON i.idPrestamo = p.idPrestamo
@@ -509,11 +647,62 @@ def admin_reportes():
         params_i.append(fecha_fin)
     q_incidencias += " ORDER BY i.fechaRegistro DESC"
     cursor.execute(q_incidencias, tuple(params_i))
-    incidencias = cursor.fetchall()
+    filas_i = cursor.fetchall()
 
     cursor.close()
     conn.close()
-    return render_template('admin_reportes.html', prestamos=prestamos, incidencias=incidencias, fecha_inicio=fecha_inicio, fecha_fin=fecha_fin, tipo_reporte=tipo_reporte)
+
+    devueltos = sum(1 for x in filas_p if x['estado'] == 'devuelto')
+    otros = len(filas_p) - devueltos
+    pendientes = sum(1 for x in filas_i if x['estadoSancion'] == 'pendiente')
+    resueltas = sum(1 for x in filas_i if x['estadoSancion'] == 'resuelta')
+
+    if tipo == 'incidencias':
+        resultados = [
+            {
+                'idIncidencia': x['idIncidencia'],
+                'folio_prestamo': x['folio_prestamo'],
+                'tipo': x['tipo'],
+                'descripcion': x['descripcion'],
+                'fechaRegistro': x['fechaRegistro'],
+                'estadoSancion': x['estadoSancion'],
+                'solicitante': {'nombreCompleto': x['nombreCompleto'], 'matricula': x['matricula']}
+            }
+            for x in filas_i
+        ]
+        total_actual = len(resultados)
+    else:
+        resultados = [
+            {
+                'folio': x['folio'],
+                'fechaHoraSalida': x['fechaHoraSalida'],
+                'fechaHoraLimite': x['fechaHoraLimite'],
+                'fechaHoraDevolucion': x['fechaHoraDevolucion'],
+                'estado': x['estado'],
+                'solicitante': {'nombreCompleto': x['nombreCompleto'], 'matricula': x['matricula']},
+                'recurso': {'codigoInventario': x['codigoInventario'], 'marca': x['marca'], 'modelo': x['modelo']}
+            }
+            for x in filas_p
+        ]
+        total_actual = len(resultados)
+
+    totales = {
+        'total': total_actual,
+        'devueltos': devueltos,
+        'otros': otros,
+        'pendientes': pendientes,
+        'resueltas': resueltas
+    }
+
+    return render_template(
+        'admin_reportes.html',
+        resultados=resultados,
+        totales=totales,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+        tipo=tipo,
+        error=None
+    )
 
 @app.route('/inicializar-datos')
 def inicializar_datos():
@@ -572,3 +761,4 @@ def inicializar_datos():
 
 if __name__ == '__main__':
     app.run(debug=True)
+
