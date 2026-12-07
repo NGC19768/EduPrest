@@ -1,0 +1,140 @@
+{% extends "base_admin.html" %}
+
+{% block title %}EduPrest - Recepción y Devolución Física{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+    <div>
+        <h2 class="h3 fw-semibold mb-0">Recepción y Devolución Física</h2>
+        <small class="text-secondary">Verificación de estado físico o cierre administrativo por extravío</small>
+    </div>
+    <a href="{{ url_for('admin_prestamos') }}" class="btn btn-outline-secondary btn-sm align-self-start align-self-sm-center">
+        <i class="bi bi-arrow-left me-1"></i>Volver al panel
+    </a>
+</div>
+
+{% if error %}
+<div class="alert alert-danger shadow-sm" role="alert">
+    <i class="bi bi-exclamation-circle-fill me-1"></i>{{ error }}
+</div>
+{% endif %}
+
+<!-- Datos del préstamo en solo lectura -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-semibold mb-0">Detalle del préstamo</h3>
+        {% if prestamo.estado == 'vencido' %}
+            <span class="badge rounded-pill text-bg-danger">Vencido</span>
+        {% else %}
+            <span class="badge rounded-pill text-bg-primary">Activo</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <div class="row g-3 small">
+            <div class="col-12 col-sm-4">
+                <span class="text-secondary d-block">Folio</span>
+                <strong class="fs-6">{{ prestamo.folio }}</strong>
+            </div>
+            <div class="col-12 col-sm-4">
+                <span class="text-secondary d-block">Solicitante</span>
+                <strong>{{ solicitante.nombreCompleto }}</strong> ({{ solicitante.matricula }})
+            </div>
+            <div class="col-12 col-sm-4">
+                <span class="text-secondary d-block">Recurso asignado</span>
+                <strong>{{ recurso.codigoInventario }}</strong> — {{ recurso.marca }} {{ recurso.modelo }}
+            </div>
+            <div class="col-12 col-sm-4">
+                <span class="text-secondary d-block">Fecha/hora de salida</span>
+                <span>{{ prestamo.fechaHoraSalida.strftime('%d/%m/%Y %H:%M') }}</span>
+            </div>
+            <div class="col-12 col-sm-4">
+                <span class="text-secondary d-block">Fecha/hora límite</span>
+                <span class="{% if prestamo.estado == 'vencido' %}text-danger fw-bold{% endif %}">
+                    {{ prestamo.fechaHoraLimite.strftime('%d/%m/%Y %H:%M') }}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Formulario de dictamen -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h3 class="h6 fw-semibold mb-0">Dictamen de recepción</h3>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('admin_devolucion', id_prestamo=prestamo.idPrestamo) }}">
+            <div class="mb-4">
+                <label class="form-label fw-medium">Resultado de verificación física</label>
+                <div class="row g-2">
+                    <div class="col-12 col-md-4">
+                        <input type="radio" class="btn-check" name="dictamen" id="dicBuen" value="buen_estado"
+                               {% if dictamen_sel == 'buen_estado' %}checked{% endif %}>
+                        <label class="btn btn-outline-success w-100 py-2" for="dicBuen">
+                            <i class="bi bi-check-circle me-1"></i>Buen estado
+                        </label>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <input type="radio" class="btn-check" name="dictamen" id="dicDano" value="dano_fisico"
+                               {% if dictamen_sel == 'dano_fisico' %}checked{% endif %}>
+                        <label class="btn btn-outline-warning text-dark w-100 py-2" for="dicDano">
+                            <i class="bi bi-tools me-1"></i>Daño físico
+                        </label>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <input type="radio" class="btn-check" name="dictamen" id="dicExtravio" value="extravio"
+                               {% if dictamen_sel == 'extravio' %}checked{% endif %}>
+                        <label class="btn btn-outline-danger w-100 py-2" for="dicExtravio">
+                            <i class="bi bi-x-octagon me-1"></i>Extravío
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div id="alertaIncidencia" class="alert alert-warning small d-none">
+                <i class="bi bi-info-circle-fill me-1"></i>
+                Al seleccionar <strong>Daño físico</strong> o <strong>Extravío</strong> se registrará una incidencia pendiente,
+                se suspenderá la cuenta del solicitante y las observaciones son <strong>obligatorias</strong>.
+            </div>
+
+            <div class="mb-4">
+                <label for="observaciones" class="form-label fw-medium">
+                    Observaciones de recepción <span id="badgeObligatorio" class="badge text-bg-danger d-none">Obligatorio</span>
+                </label>
+                <textarea class="form-control"
+                          id="observaciones"
+                          name="observaciones"
+                          rows="3"
+                          placeholder="Detalla el estado físico del equipo o los motivos de daño/extravío...">{{ observaciones or '' }}</textarea>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
+                <a href="{{ url_for('admin_prestamos') }}" class="btn btn-outline-secondary">Cancelar</a>
+                <button type="submit" class="btn btn-eduprest px-4">
+                    Confirmar recepción / cierre
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const radios = document.querySelectorAll('input[name="dictamen"]');
+    const obsInput = document.getElementById('observaciones');
+    const alerta = document.getElementById('alertaIncidencia');
+    const badge = document.getElementById('badgeObligatorio');
+
+    function actualizarReglasDictamen() {
+        const seleccionado = document.querySelector('input[name="dictamen"]:checked').value;
+        const requiereObs = (seleccionado === 'dano_fisico' || seleccionado === 'extravio');
+        obsInput.required = requiereObs;
+        alerta.classList.toggle('d-none', !requiereObs);
+        badge.classList.toggle('d-none', !requiereObs);
+    }
+
+    radios.forEach(r => r.addEventListener('change', actualizarReglasDictamen));
+    actualizarReglasDictamen();
+</script>
+{% endblock %}

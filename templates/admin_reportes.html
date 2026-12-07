@@ -1,0 +1,172 @@
+{% extends "base_admin.html" %}
+
+{% block title %}EduPrest - Reportes de Uso y Morosidad{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="h3 fw-semibold mb-0">Reportes de Uso y Morosidad</h2>
+    <small class="text-secondary">Consulta histórica filtrada por rango de fechas para control y auditoría</small>
+</div>
+
+{% if error %}
+<div class="alert alert-danger shadow-sm" role="alert">
+    <i class="bi bi-exclamation-circle-fill me-1"></i>{{ error }}
+</div>
+{% endif %}
+
+<!-- Filtros de reporte -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('admin_reportes') }}" class="row g-3 align-items-end">
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="fecha_inicio" class="form-label">Fecha inicial</label>
+                <input type="date" class="form-control" id="fecha_inicio" name="fecha_inicio"
+                       value="{{ fecha_inicio or '' }}" required>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label for="fecha_fin" class="form-label">Fecha final</label>
+                <input type="date" class="form-control" id="fecha_fin" name="fecha_fin"
+                       value="{{ fecha_fin or '' }}" required>
+            </div>
+            <div class="col-12 col-lg-3">
+                <label for="tipo" class="form-label">Tipo de reporte</label>
+                <select class="form-select" id="tipo" name="tipo">
+                    <option value="uso" {% if tipo == 'uso' %}selected{% endif %}>Uso de recursos</option>
+                    <option value="morosidad" {% if tipo == 'morosidad' %}selected{% endif %}>Morosidad e incidencias</option>
+                </select>
+            </div>
+            <div class="col-12 col-lg-3 d-flex gap-2">
+                <button type="submit" class="btn btn-eduprest flex-grow-1">Generar reporte</button>
+                <a href="{{ url_for('admin_reportes') }}" class="btn btn-outline-secondary">Limpiar</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if consultado and not error %}
+<!-- Totales del periodo -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <small class="text-secondary">Total de registros en periodo</small>
+                <div class="h3 fw-bold mb-0 mt-1">{{ totales.total }}</div>
+            </div>
+        </div>
+    </div>
+    {% if tipo == 'uso' %}
+    <div class="col-12 col-sm-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <small class="text-secondary">Devueltos</small>
+                <div class="h3 fw-bold text-success mb-0 mt-1">{{ totales.devueltos }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <small class="text-secondary">Activos / Vencidos / Extravío</small>
+                <div class="h3 fw-bold text-primary mb-0 mt-1">{{ totales.otros }}</div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12 col-sm-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <small class="text-secondary">Incidencias pendientes</small>
+                <div class="h3 fw-bold text-danger mb-0 mt-1">{{ totales.pendientes }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <small class="text-secondary">Incidencias resueltas</small>
+                <div class="h3 fw-bold text-success mb-0 mt-1">{{ totales.resueltas }}</div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Tabla de resultados -->
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        {% if resultados %}
+        <div class="table-responsive">
+            {% if tipo == 'uso' %}
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Folio</th>
+                        <th>Solicitante</th>
+                        <th>Recurso</th>
+                        <th>Salida</th>
+                        <th>Límite</th>
+                        <th class="pe-3">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in resultados %}
+                    <tr>
+                        <td class="ps-3 fw-medium text-nowrap">{{ r.folio }}</td>
+                        <td>{{ r.solicitante.nombreCompleto }}</td>
+                        <td>{{ r.recurso.codigoInventario }} - {{ r.recurso.marca }} {{ r.recurso.modelo }}</td>
+                        <td class="text-nowrap small">{{ r.fechaHoraSalida.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td class="text-nowrap small">{{ r.fechaHoraLimite.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td class="pe-3 text-nowrap"><span class="badge text-bg-secondary">{{ r.estado|capitalize }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Fecha registro</th>
+                        <th>Solicitante</th>
+                        <th>Folio</th>
+                        <th>Tipo</th>
+                        <th>Descripción</th>
+                        <th class="pe-3">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inc in resultados %}
+                    <tr>
+                        <td class="ps-3 text-nowrap small">{{ inc.fechaRegistro.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>{{ inc.solicitante.nombreCompleto }}</td>
+                        <td class="text-nowrap fw-medium">{{ inc.folio_prestamo }}</td>
+                        <td class="text-nowrap">{{ inc.tipo|capitalize }}</td>
+                        <td class="small text-secondary">{{ inc.descripcion }}</td>
+                        <td class="pe-3 text-nowrap">
+                            {% if inc.estadoSancion == 'pendiente' %}
+                                <span class="badge text-bg-danger">Pendiente</span>
+                            {% else %}
+                                <span class="badge text-bg-success">Resuelta</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-secondary">
+            No existen registros en el rango de fechas seleccionado.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% elif not error %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body text-center py-5 text-secondary">
+        <i class="bi bi-calendar-range fs-2 d-block mb-2"></i>
+        Selecciona una fecha inicial, una fecha final y el tipo de reporte para consultar el historial.
+    </div>
+</div>
+{% endif %}
+{% endblock %}

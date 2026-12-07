@@ -57,7 +57,7 @@
     </div>
 </div>
 
-<!-- Tabla de recursos -->
+<!-- Tabla de recursos (incluye descripcion segun RF-02 / UI-02) -->
 <div class="card border-0 shadow-sm">
     <div class="card-body p-0">
         {% if recursos %}
@@ -68,6 +68,7 @@
                         <th class="ps-3">Código</th>
                         <th>Categoría</th>
                         <th>Marca / Modelo</th>
+                        <th>Descripción</th>
                         <th class="pe-3">Estado</th>
                     </tr>
                 </thead>
@@ -75,8 +76,9 @@
                     {% for item in recursos %}
                     <tr>
                         <td class="ps-3 fw-medium text-nowrap">{{ item.codigoInventario }}</td>
-                        <td>{{ item.categoria|capitalize }}</td>
-                        <td>{{ item.marca }} {{ item.modelo }}</td>
+                        <td class="text-nowrap">{{ item.categoria|capitalize }}</td>
+                        <td class="text-nowrap">{{ item.marca }} {{ item.modelo }}</td>
+                        <td class="text-secondary small" style="min-width: 240px;">{{ item.descripcion }}</td>
                         <td class="pe-3 text-nowrap">
                             {% if item.estado == 'disponible' %}
                                 <span class="badge rounded-pill text-bg-success">Disponible</span>

@@ -1,0 +1,129 @@
+{% extends "base_admin.html" %}
+
+{% block title %}EduPrest - Registro de Salida Física{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+    <div>
+        <h2 class="h3 fw-semibold mb-0">Registro de Salida Física</h2>
+        <small class="text-secondary">Validación de elegibilidad y asignación de recurso en ventanilla</small>
+    </div>
+    <a href="{{ url_for('admin_prestamos') }}" class="btn btn-outline-secondary btn-sm align-self-start align-self-sm-center">
+        <i class="bi bi-arrow-left me-1"></i>Volver al panel
+    </a>
+</div>
+
+{% if error %}
+<div class="alert alert-danger shadow-sm" role="alert">
+    <i class="bi bi-exclamation-circle-fill me-1"></i>{{ error }}
+</div>
+{% endif %}
+
+{% if exito_folio %}
+<div class="alert alert-success shadow-sm" role="alert">
+    <i class="bi bi-check-circle-fill me-1"></i>
+    Préstamo registrado exitosamente. Folio generado: <strong>{{ exito_folio }}</strong>.
+    <a href="{{ url_for('admin_prestamos') }}" class="alert-link ms-2">Ver en el panel</a>
+</div>
+{% endif %}
+
+<!-- Paso 1: Validar solicitante -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h3 class="h6 fw-semibold mb-0">1. Validar solicitante</h3>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('admin_nuevo_prestamo') }}" class="row g-3 align-items-end">
+            <input type="hidden" name="accion" value="validar">
+            <div class="col-12 col-md-8">
+                <label for="credencial" class="form-label">Matrícula o correo institucional</label>
+                <input type="text"
+                       class="form-control"
+                       id="credencial"
+                       name="credencial"
+                       placeholder="Ej. S23002526 o S23002540"
+                       value="{{ credencial or '' }}"
+                       required>
+            </div>
+            <div class="col-12 col-md-4">
+                <button type="submit" class="btn btn-eduprest w-100">
+                    <i class="bi bi-person-check me-1"></i>Validar solicitante
+                </button>
+            </div>
+        </form>
+
+        {% if solicitante %}
+        <hr class="my-4">
+        <div class="p-3 rounded border {% if elegible %}bg-success-subtle border-success{% else %}bg-danger-subtle border-danger{% endif %}">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                <div>
+                    <div class="fw-bold">{{ solicitante.nombreCompleto }}</div>
+                    <div class="small text-secondary">
+                        Matrícula: {{ solicitante.matricula }} | {{ solicitante.correoInstitucional }}
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge {% if solicitante.estado == 'activo' %}text-bg-success{% else %}text-bg-danger{% endif %}">
+                        Cuenta: {{ solicitante.estado|capitalize }}
+                    </span>
+                    <span class="badge {% if activos_count < 2 %}text-bg-primary{% else %}text-bg-danger{% endif %}">
+                        Préstamos activos: {{ activos_count }}/2
+                    </span>
+                </div>
+            </div>
+            {% if not elegible %}
+            <div class="mt-2 small fw-semibold text-danger">
+                <i class="bi bi-lock-fill me-1"></i>{{ motivo_bloqueo }}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Paso 2: Selección de recurso y fecha límite -->
+{% if solicitante %}
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h3 class="h6 fw-semibold mb-0">2. Datos del préstamo</h3>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('admin_nuevo_prestamo') }}" class="row g-3">
+            <input type="hidden" name="accion" value="registrar">
+            <input type="hidden" name="id_solicitante" value="{{ solicitante.idUsuario }}">
+            <input type="hidden" name="credencial" value="{{ credencial }}">
+
+            <div class="col-12 col-md-7">
+                <label for="id_recurso" class="form-label">Recurso disponible (RN-03)</label>
+                <select name="id_recurso" id="id_recurso" class="form-select" {% if not elegible %}disabled{% endif %} required>
+                    <option value="">Selecciona un recurso disponible...</option>
+                    {% for r in recursos_disponibles %}
+                    <option value="{{ r.idRecurso }}">
+                        {{ r.codigoInventario }} — {{ r.categoria|capitalize }} | {{ r.marca }} {{ r.modelo }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-12 col-md-5">
+                <label for="fecha_limite" class="form-label">Fecha y hora límite de retorno</label>
+                <input type="datetime-local"
+                       class="form-control"
+                       id="fecha_limite"
+                       name="fecha_limite"
+                       value="{{ fecha_limite_sugerida }}"
+                       {% if not elegible %}disabled{% endif %}
+                       required>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-2 justify-content-end mt-4">
+                <a href="{{ url_for('admin_prestamos') }}" class="btn btn-outline-secondary">Cancelar</a>
+                <button type="submit" class="btn btn-eduprest px-4" {% if not elegible %}disabled{% endif %}>
+                    <i class="bi bi-box-arrow-right me-1"></i>Registrar salida
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

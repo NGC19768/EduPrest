@@ -1,0 +1,65 @@
+{% extends "base_solicitante.html" %}
+
+{% block title %}EduPrest - Mis Préstamos Activos{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+    <div>
+        <h2 class="h3 fw-semibold mb-0">Mis Préstamos Activos</h2>
+        <small class="text-secondary">Seguimiento de entregas vigentes y vencidas (máximo 2 simultáneos)</small>
+    </div>
+    <span class="badge text-bg-light border text-secondary align-self-start align-self-sm-center">
+        {{ prestamos|length }} / 2 préstamo(s) activo(s)
+    </span>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        {% if prestamos %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Folio</th>
+                        <th>Recurso asignado</th>
+                        <th>Fecha y hora de salida</th>
+                        <th>Fecha y hora límite</th>
+                        <th class="pe-3">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in prestamos %}
+                    <tr class="{% if p.estado == 'vencido' %}table-danger{% endif %}">
+                        <td class="ps-3 fw-semibold text-nowrap">{{ p.folio }}</td>
+                        <td>
+                            <div class="fw-medium">{{ p.recurso.codigoInventario }} - {{ p.recurso.marca }} {{ p.recurso.modelo }}</div>
+                            <small class="text-secondary">{{ p.recurso.categoria|capitalize }}</small>
+                        </td>
+                        <td class="text-nowrap">{{ p.fechaHoraSalida.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td class="text-nowrap fw-medium {% if p.estado == 'vencido' %}text-danger{% endif %}">
+                            {{ p.fechaHoraLimite.strftime('%d/%m/%Y %H:%M') }}
+                        </td>
+                        <td class="pe-3 text-nowrap">
+                            {% if p.estado == 'vencido' %}
+                                <span class="badge rounded-pill text-bg-danger">
+                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>Vencido
+                                </span>
+                            {% else %}
+                                <span class="badge rounded-pill text-bg-primary">Activo</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 px-3">
+            <i class="bi bi-check-circle fs-2 text-success d-block mb-2"></i>
+            <p class="text-secondary mb-3">Actualmente no tienes préstamos activos</p>
+            <a href="{{ url_for('catalogo') }}" class="btn btn-eduprest btn-sm">Ir al catálogo de recursos</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

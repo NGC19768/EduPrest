@@ -1,0 +1,187 @@
+{% extends "base_admin.html" %}
+
+{% block title %}EduPrest - Gestión de Catálogo de Recursos{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+    <div>
+        <h2 class="h3 fw-semibold mb-0">Gestión de Catálogo de Recursos</h2>
+        <small class="text-secondary">Alta, edición y control de estado operativo del inventario</small>
+    </div>
+    <button type="button" class="btn btn-eduprest align-self-start align-self-sm-center"
+            data-bs-toggle="modal" data-bs-target="#modalRecurso" onclick="abrirModalNuevo()">
+        <i class="bi bi-plus-lg me-1"></i>Agregar recurso
+    </button>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, msg in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<!-- Buscador -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('admin_catalogo') }}" class="row g-2 align-items-center">
+            <div class="col-12 col-md-9">
+                <input type="text" name="q" class="form-control"
+                       placeholder="Buscar por código, categoría, marca, modelo o descripción..."
+                       value="{{ busqueda or '' }}">
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-eduprest flex-grow-1">Buscar</button>
+                {% if busqueda %}
+                <a href="{{ url_for('admin_catalogo') }}" class="btn btn-outline-secondary">Limpiar</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tabla completa del inventario -->
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        {% if recursos %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Código</th>
+                        <th>Categoría</th>
+                        <th>Marca / Modelo</th>
+                        <th>Descripción</th>
+                        <th>Estado operativo</th>
+                        <th class="pe-3 text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in recursos %}
+                    <tr>
+                        <td class="ps-3 fw-semibold text-nowrap">{{ item.codigoInventario }}</td>
+                        <td class="text-nowrap">{{ item.categoria|capitalize }}</td>
+                        <td class="text-nowrap">{{ item.marca }} {{ item.modelo }}</td>
+                        <td class="small text-secondary" style="min-width: 220px;">{{ item.descripcion }}</td>
+                        <td class="text-nowrap">
+                            <form method="POST" action="{{ url_for('admin_cambiar_estado_recurso', id_recurso=item.idRecurso) }}">
+                                <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()"
+                                        {% if item.estado == 'prestado' %}disabled title="No se puede cambiar manualmente mientras esté prestado"{% endif %}>
+                                    {% for est in estados_validos %}
+                                    <option value="{{ est }}" {% if item.estado == est %}selected{% endif %}>
+                                        {{ est|capitalize }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                        <td class="pe-3 text-end text-nowrap">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalRecurso"
+                                    data-id="{{ item.idRecurso }}"
+                                    data-codigo="{{ item.codigoInventario }}"
+                                    data-categoria="{{ item.categoria }}"
+                                    data-marca="{{ item.marca }}"
+                                    data-modelo="{{ item.modelo }}"
+                                    data-descripcion="{{ item.descripcion }}"
+                                    data-estado="{{ item.estado }}"
+                                    onclick="abrirModalEditar(this)">
+                                <i class="bi bi-pencil-square me-1"></i>Editar
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-secondary">No se encontraron recursos con ese criterio de búsqueda.</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Modal Alta / Edición -->
+<div class="modal fade" id="modalRecurso" tabindex="-1" aria-labelledby="modalRecursoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ url_for('admin_guardar_recurso') }}" class="modal-content">
+            <div class="modal-header bg-eduprest text-white">
+                <h5 class="modal-title" id="modalRecursoLabel">Agregar recurso</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id_recurso" id="campoId">
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label for="campoCodigo" class="form-label">Código interno de inventario</label>
+                        <input type="text" class="form-control" id="campoCodigo" name="codigoInventario" placeholder="Ej. PRY-003" required>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="campoCategoria" class="form-label">Categoría</label>
+                        <select class="form-select" id="campoCategoria" name="categoria" required>
+                            {% for cat in categorias %}
+                            <option value="{{ cat }}">{{ cat|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="campoMarca" class="form-label">Marca</label>
+                        <input type="text" class="form-control" id="campoMarca" name="marca" required>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="campoModelo" class="form-label">Modelo</label>
+                        <input type="text" class="form-control" id="campoModelo" name="modelo" required>
+                    </div>
+                    <div class="col-12">
+                        <label for="campoDescripcion" class="form-label">Descripción (especificaciones y accesorios)</label>
+                        <textarea class="form-control" id="campoDescripcion" name="descripcion" rows="2" required></textarea>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="campoEstado" class="form-label">Estado</label>
+                        <select class="form-select" id="campoEstado" name="estado" required>
+                            {% for est in estados_validos %}
+                            <option value="{{ est }}">{{ est|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-eduprest">Guardar recurso</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function abrirModalNuevo() {
+        document.getElementById('modalRecursoLabel').textContent = 'Agregar recurso';
+        document.getElementById('campoId').value = '';
+        document.getElementById('campoCodigo').value = '';
+        document.getElementById('campoCategoria').value = 'proyector';
+        document.getElementById('campoMarca').value = '';
+        document.getElementById('campoModelo').value = '';
+        document.getElementById('campoDescripcion').value = '';
+        document.getElementById('campoEstado').value = 'disponible';
+    }
+
+    function abrirModalEditar(btn) {
+        document.getElementById('modalRecursoLabel').textContent = 'Editar recurso';
+        document.getElementById('campoId').value = btn.dataset.id;
+        document.getElementById('campoCodigo').value = btn.dataset.codigo;
+        document.getElementById('campoCategoria').value = btn.dataset.categoria;
+        document.getElementById('campoMarca').value = btn.dataset.marca;
+        document.getElementById('campoModelo').value = btn.dataset.modelo;
+        document.getElementById('campoDescripcion').value = btn.dataset.descripcion;
+        document.getElementById('campoEstado').value = btn.dataset.estado;
+    }
+</script>
+{% endblock %}
