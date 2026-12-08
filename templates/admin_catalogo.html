@@ -1,4 +1,4 @@
-{% extends "base_admin.html" %}
+﻿{% extends "base_admin.html" %}
 
 {% block title %}EduPrest - Gestión de Catálogo de Recursos{% endblock %}
 
@@ -129,6 +129,10 @@
                             {% endfor %}
                         </select>
                     </div>
+                    <div class="col-12">
+                        <label class="form-label small text-secondary">O escribir nueva categoría (opcional)</label>
+                        <input type="text" class="form-control form-control-sm" name="nueva_categoria" placeholder="Ej. cámara, adaptador, tablet...">
+                    </div>
                     <div class="col-12 col-md-6">
                         <label for="campoMarca" class="form-label">Marca</label>
                         <input type="text" class="form-control" id="campoMarca" name="marca" required>
@@ -148,6 +152,10 @@
                             <option value="{{ est }}">{{ est|capitalize }}</option>
                             {% endfor %}
                         </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-secondary">O escribir nueva categoría (opcional)</label>
+                        <input type="text" class="form-control form-control-sm" name="nueva_categoria" placeholder="Ej. cámara, adaptador, tablet...">
                     </div>
                 </div>
             </div>
@@ -185,3 +193,4 @@
     }
 </script>
 {% endblock %}
+

@@ -1,0 +1,119 @@
+﻿{% extends "base_admin.html" %}
+
+{% block title %}Gestión de Usuarios — EduPrest{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Gestión de Usuarios</h1>
+        <p class="text-secondary mb-0">Alta de solicitantes por matrícula y administración de cuentas</p>
+    </div>
+    <a href="{{ url_for('admin_prestamos') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>Volver al panel
+    </a>
+</div>
+
+<div class="row g-4">
+    <!-- Formulario de Alta -->
+    <div class="col-12 col-lg-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 fw-semibold mb-0"><i class="bi bi-person-plus-fill me-2 text-primary"></i>Registrar nuevo usuario</h2>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('admin_usuarios') }}" class="row g-3">
+                    <div class="col-12">
+                        <label for="nombreCompleto" class="form-label">Nombre completo *</label>
+                        <input type="text" class="form-control" id="nombreCompleto" name="nombreCompleto" placeholder="Ej. Mariela López Pérez" required>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="matricula" class="form-label">Matrícula (solicitantes)</label>
+                        <input type="text" class="form-control" id="matricula" name="matricula" placeholder="Ej. S23001234">
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="telefono" class="form-label">Teléfono</label>
+                        <input type="text" class="form-control" id="telefono" name="telefono" placeholder="Ej. 2291000000">
+                    </div>
+                    <div class="col-12">
+                        <label for="correoInstitucional" class="form-label">Correo institucional *</label>
+                        <input type="email" class="form-control" id="correoInstitucional" name="correoInstitucional" placeholder="Ej. zs23001234@estudiantes.uv.mx" required>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="rol" class="form-label">Rol *</label>
+                        <select class="form-select" id="rol" name="rol" required>
+                            <option value="solicitante" selected>Solicitante</option>
+                            <option value="administrador">Administrador</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="password" class="form-label">Contraseña inicial *</label>
+                        <input type="text" class="form-control" id="password" name="password" value="Solicitante2026!" required>
+                    </div>
+                    <div class="col-12 d-grid mt-3">
+                        <button type="submit" class="btn btn-eduprest">
+                            <i class="bi bi-check-circle me-1"></i>Dar de alta usuario
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Listado de Usuarios Registrados -->
+    <div class="col-12 col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-semibold mb-0">Usuarios registrados ({{ usuarios|length }})</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre / Correo</th>
+                            <th>Matrícula</th>
+                            <th>Rol</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in usuarios %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ u.nombreCompleto }}</div>
+                                <div class="small text-secondary">{{ u.correoInstitucional }}</div>
+                            </td>
+                            <td><span class="fw-mono">{{ u.matricula or '—' }}</span></td>
+                            <td>
+                                <span class="badge {% if u.rol == 'administrador' %}text-bg-dark{% else %}text-bg-info{% endif %}">
+                                    {{ u.rol|capitalize }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge {% if u.estado == 'activo' %}text-bg-success{% else %}text-bg-danger{% endif %}">
+                                    {{ u.estado|capitalize }}
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                {% if u.idUsuario != session.get('usuario_id') %}
+                                <form method="POST" action="{{ url_for('admin_eliminar_usuario', id_usuario=u.idUsuario) }}" onsubmit="return confirm('¿Seguro que deseas eliminar esta cuenta?');" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                </form>
+                                {% else %}
+                                <span class="badge text-bg-secondary">Tú</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-secondary py-4">No hay usuarios registrados aún.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

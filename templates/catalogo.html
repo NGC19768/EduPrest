@@ -1,4 +1,4 @@
-{% extends "base_solicitante.html" %}
+﻿{% extends "base_solicitante.html" %}
 
 {% block title %}EduPrest - Catálogo de Recursos{% endblock %}
 
@@ -21,12 +21,10 @@
                 <label for="categoria" class="visually-hidden">Categoría</label>
                 <select name="categoria" id="categoria" class="form-select">
                     <option value="">Todas las categorías</option>
-                    {% for cat in categorias %}
-                    <option value="{{ cat }}" {% if filtro_categoria == cat %}selected{% endif %}>
-                        {{ cat|capitalize }}
-                    </option>
-                    {% endfor %}
-                </select>
+                        {% for c in categorias %}
+                        <option value="{{ c }}" {% if categoria == c %}selected{% endif %}>{{ c|capitalize }}</option>
+                        {% endfor %}
+                    </select>
             </div>
 
             <div class="col-12 col-md-4">
@@ -104,3 +102,4 @@
     </div>
 </div>
 {% endblock %}
+
