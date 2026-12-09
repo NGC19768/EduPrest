@@ -196,7 +196,7 @@ def mis_prestamos():
     try:
         cursor.execute("""
             SELECT p.idPrestamo, p.folio, p.fechaHoraSalida, p.fechaHoraLimite, p.estado,
-                   r.codigoInventario, r.nombre AS recurso_nombre, r.marca, r.modelo
+                   r.codigoInventario, r.nombre AS recurso_nombre, r.categoria, r.marca, r.modelo
             FROM Prestamo p
             INNER JOIN Recurso r ON p.idRecurso = r.idRecurso
             WHERE p.idUsuario = %s AND p.estado IN ('activo', 'vencido')
@@ -210,10 +210,13 @@ def mis_prestamos():
                 'fechaHoraSalida': row['fechaHoraSalida'],
                 'fechaHoraLimite': row['fechaHoraLimite'],
                 'estado': row['estado'],
-                'codigoInventario': row['codigoInventario'],
-                'recurso': row['recurso_nombre'],
-                'marca': row['marca'],
-                'modelo': row['modelo']
+                'recurso': {
+                    'codigoInventario': row['codigoInventario'],
+                    'nombre': row['recurso_nombre'],
+                    'categoria': row['categoria'],
+                    'marca': row['marca'],
+                    'modelo': row['modelo']
+                }
             }
             for row in filas
         ]
