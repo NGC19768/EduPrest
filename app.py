@@ -1,4 +1,5 @@
 ﻿# -*- coding: utf-8 -*-
+import os
 from functools import wraps
 from datetime import datetime, timedelta
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
@@ -6,13 +7,13 @@ import mysql.connector
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.secret_key = 'clave_secreta_proyecto_eduprest'
+app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'clave_secreta_proyecto_eduprest')
 
 db_config = {
-    'host': 'localhost',
-    'user': 'root',
-    'password': '',
-    'database': 'sistema_prestamos',
+    'host': os.environ.get('DB_HOST', 'localhost'),
+    'user': os.environ.get('DB_USER', 'root'),
+    'password': os.environ.get('DB_PASSWORD', ''),
+    'database': os.environ.get('DB_NAME', 'sistema_prestamos'),
     'charset': 'utf8mb4',
     'use_unicode': True
 }
@@ -858,62 +859,6 @@ def admin_eliminar_usuario(id_usuario):
         cursor.close()
         conn.close()
     return redirect(url_for('admin_usuarios'))
-
-
-@app.route('/inicializar-datos')
-def inicializar_datos():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    pw_admin = generate_password_hash('Admin2026!')
-    pw_sol = generate_password_hash('Solicitante2026!')
-    try:
-        cursor.execute("""
-            INSERT INTO Usuario (nombreCompleto, correoInstitucional, passwordHash, telefono, rol, estado)
-            VALUES ('Evelyn Damian Garcia', 'admin.inventario@uv.mx', %s, '2291000001', 'administrador', 'activo')
-        """, (pw_admin,))
-        id_admin = cursor.lastrowid
-
-        cursor.execute("""
-            INSERT INTO Usuario (nombreCompleto, correoInstitucional, passwordHash, telefono, matricula, rol, estado)
-            VALUES ('Alvaro de Jesus Hernandez Ramirez', 'zs23002540@estudiantes.uv.mx', %s, '2291000002', 'S23002540', 'solicitante', 'suspendido')
-        """, (pw_sol,))
-        id_alvaro = cursor.lastrowid
-
-        cursor.execute("""
-            INSERT INTO Usuario (nombreCompleto, correoInstitucional, passwordHash, telefono, matricula, rol, estado)
-            VALUES ('Jesus Julian Ramos Guzman', 'zs23002526@estudiantes.uv.mx', %s, '2291000003', 'S23002526', 'solicitante', 'activo')
-        """, (pw_sol,))
-        id_julian = cursor.lastrowid
-
-        cursor.execute("""
-            INSERT INTO Prestamo (folio, idUsuario, idAdministrador, idRecurso, fechaHoraSalida, fechaHoraLimite, estado)
-            VALUES ('P-1002', %s, %s, 1, NOW(), DATE_ADD(NOW(), INTERVAL 2 DAY), 'activo')
-        """, (id_julian, id_admin))
-
-        cursor.execute("""
-            INSERT INTO Prestamo (folio, idUsuario, idAdministrador, idRecurso, fechaHoraSalida, fechaHoraLimite, estado)
-            VALUES ('P-1003', %s, %s, 2, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 1 DAY), 'vencido')
-        """, (id_alvaro, id_admin))
-        id_prestamo_vencido = cursor.lastrowid
-
-        cursor.execute("""
-            INSERT INTO IncidenciaSancion (idPrestamo, idUsuario, tipo, descripcion, estadoSancion)
-            VALUES (%s, %s, 'mora', 'Préstamo P-1003 vencido sin devolución física', 'pendiente')
-        """, (id_prestamo_vencido, id_alvaro))
-
-        conn.commit()
-        return (
-            "Base de datos inicializada con el contrato del SRS.<br><br>"
-            "<b>Administrador:</b> admin.inventario@uv.mx | <b>Contraseña:</b> Admin2026!<br>"
-            "<b>Solicitante (Suspendido):</b> S23002540 o zs23002540@estudiantes.uv.mx | <b>Contraseña:</b> Solicitante2026!<br>"
-            "<b>Solicitante (Activo):</b> S23002526 o zs23002526@estudiantes.uv.mx | <b>Contraseña:</b> Solicitante2026!"
-        )
-    except Exception as e:
-        conn.rollback()
-        return f"Aviso: {e}"
-    finally:
-        cursor.close()
-        conn.close()
 
 
 if __name__ == '__main__':
