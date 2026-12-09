@@ -60,3 +60,12 @@ INSERT INTO Recurso (codigoInventario, nombre, categoria, marca, modelo, descrip
 ('L01', 'Laptop Dell Latitude', 'laptop', 'Dell', 'Latitude 3420', 'Core i5, 8GB RAM, cargador incluido', 'disponible'),
 ('A01', 'Micrófono Inalámbrico', 'audio', 'Shure', 'BLX24/PG58', 'Sistema inalámbrico de mano con receptor', 'disponible'),
 ('P02', 'Proyector Portátil', 'proyector', 'BenQ', 'MS560', 'Proyector DLP 4000 lúmenes', 'en mantenimiento');
+
+INSERT INTO Usuario (nombreCompleto, correoInstitucional, passwordHash, telefono, rol, estado) VALUES (
+    'Administrador EduPrest',
+    'admin.inventario@uv.mx',
+    'scrypt:32768:8:1$WozHDwhGrDXB5yV3$7a5535302f7493fad1e8a834d9406215a963d56f00ff43a9525e4846d872ed9b6d1bfe608b369a69221947662969525cfeaf1b0a5357fda73a956a7a97b6c14b',
+    '2291000001',
+    'administrador',
+    'activo'
+)
