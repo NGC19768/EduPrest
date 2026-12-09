@@ -389,7 +389,7 @@ def admin_nuevo_prestamo():
                     flash('El recurso seleccionado no se encuentra disponible.', 'danger')
                     return redirect(url_for('admin_nuevo_prestamo', credencial=credencial))
 
-                cursor.execute("SELECT COALESCE(MAX(idPrestamo), 1000) + 1 AS sig FROM Prestamo")
+                cursor.execute(""" SELECT COALESCE(MAX(CAST(SUBSTRING(folio, 3) AS UNSIGNED)), 1000) + 1 AS sig FROM Prestamo WHERE folio LIKE 'P-%' """)
                 folio = f"P-{cursor.fetchone()['sig']}"
 
                 cursor.execute("""
