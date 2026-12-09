@@ -841,12 +841,13 @@ def admin_eliminar_usuario(id_usuario):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT COUNT(*) AS total FROM Prestamo WHERE idUsuario = %s OR idAdministrador = %s", (id_usuario, id_usuario))
+        cursor.execute("SELECT COUNT(*) AS total FROM Prestamo WHERE idUsuario = %s AND estado IN ('activo', 'vencido')", (id_usuario,))
         if cursor.fetchone()['total'] > 0:
-            flash('No se puede eliminar la cuenta porque tiene préstamos registrados en el historial.', 'warning')
+            flash('No se puede eliminar la cuenta porque tiene préstamos activos o vencidos sin devolver.', 'warning')
             return redirect(url_for('admin_usuarios'))
 
         cursor.execute("DELETE FROM IncidenciaSancion WHERE idUsuario = %s", (id_usuario,))
+        cursor.execute("DELETE FROM Prestamo WHERE idUsuario = %s", (id_usuario,))
         cursor.execute("DELETE FROM Usuario WHERE idUsuario = %s", (id_usuario,))
         conn.commit()
         flash('Cuenta eliminada correctamente del sistema.', 'success')
@@ -917,3 +918,4 @@ def inicializar_datos():
 
 if __name__ == '__main__':
     app.run(debug=True)
+
